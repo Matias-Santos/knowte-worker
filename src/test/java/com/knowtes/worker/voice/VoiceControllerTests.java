@@ -10,7 +10,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.nio.charset.StandardCharsets;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -31,11 +33,18 @@ class VoiceControllerTests {
                         .getBytes(StandardCharsets.UTF_8)
         );
 
-        mockMvc.perform(multipart("/voice/stream").file(audio).file(knowtes))
+        var result = mockMvc.perform(multipart("/voice/stream").file(audio).file(knowtes))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        result.getAsyncResult(2_000);
+
+        mockMvc.perform(asyncDispatch(result))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("accepted"))
-                .andExpect(jsonPath("$.filename").value("note.webm"))
-                .andExpect(jsonPath("$.existingKnowteCount").value(1));
+                .andExpect(content().contentTypeCompatibleWith("text/event-stream"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"type\":\"transcribed\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"type\":\"token\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"type\":\"result\"")));
     }
 
     @Test
