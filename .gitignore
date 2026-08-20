@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Local test fixtures ###
+/src/test/java/com/knowtes/worker/audiofiles/
+/src/test/resources/
