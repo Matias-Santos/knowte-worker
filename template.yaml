@@ -1,0 +1,64 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Free-tier-friendly AWS infrastructure for the Knowtes worker.
+
+Resources:
+  KnowteJobsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: knowtes-generation-jobs
+      VisibilityTimeout: 60
+      MessageRetentionPeriod: 345600
+
+  KnowtesImagesBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # A deterministic name lets the Lambda policy target the bucket ARN without
+      # Ref-ing the bucket and creating an S3 notification/IAM dependency cycle.
+      BucketName: !Sub '${AWS::AccountId}-${AWS::Region}-knowtes-images'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  ImageThumbnailFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: com.knowtes.worker.image.lambda.S3ImageThumbnailHandler::handleRequest
+      Runtime: java21
+      CodeUri: .
+      MemorySize: 512
+      Timeout: 30
+      Architectures:
+        - arm64
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Sub '${AWS::AccountId}-${AWS::Region}-knowtes-images'
+        - S3WritePolicy:
+            BucketName: !Sub '${AWS::AccountId}-${AWS::Region}-knowtes-images'
+      Events:
+        ImageUploaded:
+          Type: S3
+          Properties:
+            Bucket: !Ref KnowtesImagesBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: uploads/
+
+Outputs:
+  ImagesBucketName:
+    Value: !Ref KnowtesImagesBucket
+  JobsQueueUrl:
+    Value: !Ref KnowteJobsQueue
+  JobsQueueArn:
+    Value: !GetAtt KnowteJobsQueue.Arn
